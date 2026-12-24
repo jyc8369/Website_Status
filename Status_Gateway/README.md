@@ -26,7 +26,8 @@ services and device addresses are configured.
 - `GET /device/{device-id}/status` forwards to that device's configured status
   API.
 - Unknown paths or device IDs return `404`; methods other than `GET` return
-  `405`; an upstream connection failure returns `502`.
+  `405`; an upstream connection failure returns `502`, and a device that does
+  not answer within 5 seconds returns `504`.
 - Responses are not cached.
 
 Deploy with `npm run deploy` after configuring the Worker name, VPC bindings,

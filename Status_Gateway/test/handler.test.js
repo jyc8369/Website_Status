@@ -6,8 +6,8 @@ const DEVICES = {
   "dev-1": { origin: "http://100.64.0.1:8000", statusPath: "/api/status", binding: "DEV_1" }
 };
 
-function call(env, path = "/device/dev-1/status", method = "GET") {
-  return createHandler(DEVICES).fetch(new Request(`https://gw${path}`, { method }), env);
+function call(env, path = "/device/dev-1/status", method = "GET", options) {
+  return createHandler(DEVICES, options).fetch(new Request(`https://gw${path}`, { method }), env);
 }
 
 test("forwards a registered device status request", async () => {
@@ -50,6 +50,28 @@ test("returns 502 when the binding is missing or throws", async () => {
     assert.equal(res.status, 502);
     assert.equal((await res.json()).device, "dev-1");
   } finally {
+    console.error = quiet;
+  }
+});
+
+test("answers 504 when the device does not respond in time", async () => {
+  const quiet = console.error;
+  console.error = () => {};
+  // AbortSignal.timeout timers are unref'd; keep the event loop alive.
+  const keepAlive = setTimeout(() => {}, 5000);
+  try {
+    const env = {
+      DEV_1: {
+        fetch: (url, init) => new Promise((resolve, reject) => {
+          init.signal.addEventListener("abort", () => reject(init.signal.reason));
+        })
+      }
+    };
+    const res = await call(env, "/device/dev-1/status", "GET", { timeoutMs: 20 });
+    assert.equal(res.status, 504);
+    assert.equal((await res.json()).device, "dev-1");
+  } finally {
+    clearTimeout(keepAlive);
     console.error = quiet;
   }
 });

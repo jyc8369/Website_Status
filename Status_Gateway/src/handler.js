@@ -1,4 +1,4 @@
-export function createHandler(DEVICES) {
+export function createHandler(DEVICES, { timeoutMs = 5000 } = {}) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
@@ -42,6 +42,7 @@ export function createHandler(DEVICES) {
           {
             method: "GET",
             redirect: "manual",
+            signal: AbortSignal.timeout(timeoutMs),
             headers: {
               Accept: "application/json"
             }
@@ -60,6 +61,16 @@ export function createHandler(DEVICES) {
 
       } catch (error) {
         console.error("Device API failed", error);
+
+        if (error?.name === "TimeoutError") {
+          return Response.json(
+            {
+              error: "Backend timed out",
+              device: deviceId
+            },
+            { status: 504 }
+          );
+        }
 
         return Response.json(
           {
