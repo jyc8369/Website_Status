@@ -5,6 +5,16 @@ const ALLOWED_DEVICES = new Set([
   "device-c"
 ]);
 
+const GATEWAY_TIMEOUT_MS = 7000;
+const MAX_REPORT_AGE_MS = 60_000;
+const MAX_CLOCK_SKEW_MS = 30_000;
+
+function isFresh(collectedAt) {
+  if (typeof collectedAt !== "string") return false;
+  const age = Date.now() - Date.parse(collectedAt);
+  return age <= MAX_REPORT_AGE_MS && age >= -MAX_CLOCK_SKEW_MS;
+}
+
 export async function onRequestGet(context) {
   const { env, params, request } = context;
 
@@ -35,14 +45,15 @@ export async function onRequestGet(context) {
 
   try {
     const upstream = await env.STATUS_GATEWAY.fetch(
-      `https://internal/device/${deviceId}/status`
+      `https://internal/device/${deviceId}/status`,
+      { signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS) }
     );
 
     if (!upstream.ok) {
       return Response.json(
         { error: "Device unavailable" },
         {
-          status: upstream.status,
+          status: upstream.status === 504 ? 504 : 502,
           headers: {
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff"
@@ -58,7 +69,8 @@ export async function onRequestGet(context) {
     if (
       (cpu !== null && (!Number.isFinite(cpu) || cpu < 0 || cpu > 100)) ||
       !Number.isSafeInteger(uptime) ||
-      uptime < 0
+      uptime < 0 ||
+      !isFresh(report.collected_at)
     ) {
       return Response.json(
         { error: "Invalid device status" },
@@ -69,17 +81,18 @@ export async function onRequestGet(context) {
     const response = Response.json({
       total_cpu_usage_percent: cpu,
       uptime_seconds: uptime,
-      collected_at: typeof report.collected_at === "string"
-        ? report.collected_at
-        : null
+      collected_at: report.collected_at
     }, {
       headers: {
-        "Cache-Control": "public, max-age=15, s-maxage=15",
+        // A report without a CPU sample is replaced as soon as one exists.
+        "Cache-Control": cpu === null
+          ? "no-store"
+          : "public, max-age=15, s-maxage=15",
         "X-Content-Type-Options": "nosniff"
       }
     });
 
-    if (cache) {
+    if (cache && cpu !== null) {
       try {
         await cache.put(cacheKey, response.clone());
       } catch {
@@ -92,9 +105,10 @@ export async function onRequestGet(context) {
   } catch (error) {
     console.error("Gateway unavailable", error);
 
+    const timedOut = error?.name === "TimeoutError";
     return Response.json(
-      { error: "Gateway unavailable" },
-      { status: 502 }
+      { error: timedOut ? "Gateway timed out" : "Gateway unavailable" },
+      { status: timedOut ? 504 : 502 }
     );
   }
 }
