@@ -7,15 +7,19 @@ status APIs through Cloudflare VPC Service bindings.
 
 1. Copy `src/devices.example.js` to `src/devices.local.js` and replace the
    example device ID, Tailscale address, API path, and binding name.
-2. Copy `wrangler.local.example.toml` to `wrangler.local.toml`. Set each VPC
-   Service `service_id` and keep its `binding` name aligned with the device
-   registry. Both local files are ignored by Git.
-3. Install dependencies with `npm ci`.
+2. Copy `wrangler.local.example.toml` to `wrangler.local.toml`. Set the Worker
+   name and each VPC Service `service_id`, and keep every `binding` name
+   aligned with the device registry. Both local files are ignored by Git.
+3. Install dependencies with `npm ci` (Node 22.19 or newer).
 
-The committed `src/devices.js` and `wrangler.toml` contain documentation-only
-values and do not identify or connect to real infrastructure. Before deploying,
-merge your local settings into the deployment configuration and verify that
-only the intended VPC services and device addresses are configured.
+`wrangler.toml` and `src/devices.js` contain documentation-only values and do
+not identify or connect to real infrastructure. They deploy a separate Worker
+named `status-gateway-example`. `npm run deploy` always uses
+`wrangler.local.toml`, whose entry point `src/index.local.js` reads
+`src/devices.local.js`. Before deploying, verify that only the intended VPC
+services and device addresses are configured.
+
+`npm test` runs the unit tests.
 
 ## API
 
@@ -25,5 +29,5 @@ only the intended VPC services and device addresses are configured.
   `405`; an upstream connection failure returns `502`.
 - Responses are not cached.
 
-Deploy only after configuring the Worker name, VPC bindings, and device
-registry for the target Cloudflare account.
+Deploy with `npm run deploy` after configuring the Worker name, VPC bindings,
+and device registry for the target Cloudflare account.
