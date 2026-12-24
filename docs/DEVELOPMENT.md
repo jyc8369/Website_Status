@@ -5,13 +5,17 @@
 - `index.html`, `styles.css`, and `app.js` implement the public status page.
 - `functions/_middleware.js` redirects `*.pages.dev` requests to `status.jyc8369.dev`.
 - `functions/api/devices/[device]/status.js` exposes public status reports for `proxy-server-1`, `device-b`, and `device-c` through the `STATUS_GATEWAY` service binding.
+- `Status_Gateway/` is the Cloudflare Worker behind the `STATUS_GATEWAY` binding; see its [README](../Status_Gateway/README.md).
+- `test/` holds the unit tests for the page and the Pages Function.
 - `_headers` defines the static response security headers and Content Security Policy.
 
-The browser requests each device report from `/api/devices/{device}/status`. Successful reports provide CPU usage and uptime. The function caches successful reports for 15 seconds; the page refreshes its checks every 30 seconds.
+The browser requests each device report from `/api/devices/{device}/status`. Successful reports provide CPU usage (`null` until the device has its first sample, shown as a dash) and uptime. The function caches successful reports for 15 seconds; the page refreshes its checks every 30 seconds.
 
 ## Local development and checks
 
-The checked-in `package.json` contains no scripts or dependencies, and this repository has no checked-in Wrangler or Cloudflare configuration. No local preview, build, or test procedure is verified by the repository, so this guide does not prescribe a command for those tasks.
+`npm test` in the repository root runs the tests for `app.js` and the Pages Function; `npm test` in `Status_Gateway` runs the gateway tests. They use `node:test` and need no dependencies; the gateway's Wrangler tooling needs Node 22.19 or newer. The repository has no build step and no local preview procedure.
+
+The function rejects a device report whose `collected_at` is missing or older than 60 seconds, so frozen data shows as unavailable. It limits the gateway call to 7 seconds, and the page limits each request to 10 seconds.
 
 ## Production deployment
 
