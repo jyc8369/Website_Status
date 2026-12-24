@@ -52,10 +52,15 @@ h1 { margin: 0; font-size: 21px; line-height: 1.3; font-weight: 620; letter-spac
 .summary.summary-outage .summary-copy h2 { color: #983e3d; }
 .summary.summary-outage .summary-copy p { color: #866c69; }
 .summary.summary-loading { border-color: var(--line); background: #fff; }
+.summary.summary-unreachable { border-color: var(--line); background: #fff; }
 .summary.summary-loading .summary-icon { background: #f0f3f1; }
+.summary.summary-unreachable .summary-icon { background: #f0f3f1; }
 .summary.summary-loading .summary-icon-core { background: #98a29c; box-shadow: 0 0 0 4px #e5e9e6; }
+.summary.summary-unreachable .summary-icon-core { background: #98a29c; box-shadow: 0 0 0 4px #e5e9e6; }
 .summary.summary-loading .summary-copy h2 { color: #56625b; }
+.summary.summary-unreachable .summary-copy h2 { color: #56625b; }
 .summary.summary-loading .summary-copy p { color: #7c8781; }
+.summary.summary-unreachable .summary-copy p { color: #7c8781; }
 .refresh-button { min-height: 36px; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; border: 1px solid #dce3de; border-radius: 8px; background: #fff; color: #44534a; font-size: 11px; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s, transform .15s; }
 .refresh-button:hover { border-color: #bdcec2; background: #fbfdfb; }
 .refresh-button:active { transform: translateY(1px); }

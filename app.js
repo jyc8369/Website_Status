@@ -1,8 +1,5 @@
-const devices = [
-  { id: "proxy-server-1", name: "Proxy server 1" },
-  { id: "device-b", name: "Device B" },
-  { id: "device-c", name: "Device C" }
-];
+const deviceIds = ["proxy-server-1", "device-b", "device-c"];
+const REQUEST_TIMEOUT_MS = 10_000;
 
 const refreshButton = document.querySelector("#refresh-button");
 const summary = document.querySelector("#summary");
@@ -33,45 +30,68 @@ function setCardStatus(card, status, label) {
 }
 
 function setMetrics(card, report) {
-  const cpu = Number(report.total_cpu_usage_percent);
-  card.querySelector(".cpu-value").textContent = Number.isFinite(cpu)
+  const cpu = report.total_cpu_usage_percent;
+  card.querySelector(".cpu-value").textContent = typeof cpu === "number"
     ? `${Math.round(cpu * 10) / 10}%`
     : "—";
-  card.querySelector(".uptime-value").textContent = formatUptime(Number(report.uptime_seconds));
+  card.querySelector(".uptime-value").textContent = formatUptime(report.uptime_seconds);
 }
 
-async function fetchDevice(device) {
-  const card = cardById.get(device.id);
+function isValidReport(report) {
+  const cpu = report?.total_cpu_usage_percent;
+  return Number.isFinite(report?.uptime_seconds) &&
+    (cpu === null || Number.isFinite(cpu));
+}
+
+// "unreachable" means no HTTP answer arrived at all.
+async function fetchDevice(id) {
+  let response;
   try {
-    const response = await fetch(`/api/devices/${device.id}/status`, {
+    response = await fetch(`/api/devices/${id}/status`, {
       cache: "no-store",
-      headers: { Accept: "application/json" }
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     });
-    if (!response.ok) throw new Error(`Status request failed (${response.status})`);
-
-    const report = await response.json();
-    if (!Number.isFinite(Number(report.total_cpu_usage_percent)) ||
-        !Number.isFinite(Number(report.uptime_seconds))) {
-      throw new Error("Status response is incomplete");
-    }
-
-    setMetrics(card, report);
-    setCardStatus(card, "online", "Operational");
-    return { id: device.id, state: "online", report };
   } catch {
-    card.querySelector(".cpu-value").textContent = "—";
-    card.querySelector(".uptime-value").textContent = "—";
-    setCardStatus(card, "offline", "Unavailable");
-    return { id: device.id, state: "offline" };
+    return { id, state: "unreachable" };
+  }
+
+  try {
+    if (!response.ok) throw new Error(`Status request failed (${response.status})`);
+    const report = await response.json();
+    if (!isValidReport(report)) throw new Error("Status response is incomplete");
+    return { id, state: "online", report };
+  } catch {
+    return { id, state: "offline" };
   }
 }
 
-function updateSummary(results) {
+function renderDevice(result, serviceUnreachable) {
+  const card = cardById.get(result.id);
+  if (result.state === "online") {
+    setMetrics(card, result.report);
+    setCardStatus(card, "online", "Operational");
+    return;
+  }
+  card.querySelector(".cpu-value").textContent = "—";
+  card.querySelector(".uptime-value").textContent = "—";
+  if (serviceUnreachable) {
+    setCardStatus(card, "error", "Unknown");
+  } else {
+    setCardStatus(card, "offline", "Unavailable");
+  }
+}
+
+function updateSummary(results, serviceUnreachable) {
   const online = results.filter((result) => result.state === "online").length;
-  const offline = results.filter((result) => result.state === "offline").length;
+  const offline = results.length - online;
 
   summary.className = "summary";
-  if (offline === 0) {
+  if (serviceUnreachable) {
+    summary.classList.add("summary-unreachable");
+    summaryTitle.textContent = "Cannot reach the status service";
+    summaryDetail.textContent = "Check your internet connection. The devices may be fine.";
+  } else if (offline === 0) {
     summary.classList.add("summary-operational");
     summaryTitle.textContent = "All active systems operational";
     summaryDetail.textContent = `${online} monitored devices online`;
@@ -92,17 +112,26 @@ async function refreshStatuses() {
   refreshButton.disabled = true;
   refreshButton.classList.add("is-refreshing");
 
-  const results = await Promise.all(devices.map(fetchDevice));
-  updateSummary(results);
-  lastChecked.textContent = `Last checked ${new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit"
-  }).format(new Date())}`;
+  try {
+    const results = await Promise.all(deviceIds.map(fetchDevice));
+    const anyOnline = results.some((result) => result.state === "online");
+    const serviceUnreachable = !anyOnline && (
+      results.every((result) => result.state === "unreachable") ||
+      globalThis.navigator?.onLine === false
+    );
 
-  refreshButton.disabled = false;
-  refreshButton.classList.remove("is-refreshing");
-  isRefreshing = false;
+    results.forEach((result) => renderDevice(result, serviceUnreachable));
+    updateSummary(results, serviceUnreachable);
+    lastChecked.textContent = `Last checked ${new Intl.DateTimeFormat(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+      second: "2-digit"
+    }).format(new Date())}`;
+  } finally {
+    refreshButton.disabled = false;
+    refreshButton.classList.remove("is-refreshing");
+    isRefreshing = false;
+  }
 }
 
 refreshButton.addEventListener("click", refreshStatuses);
